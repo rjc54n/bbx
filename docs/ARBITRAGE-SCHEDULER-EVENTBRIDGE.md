@@ -1,6 +1,6 @@
-# Arbitrage scanner: EventBridge trigger
+# Arbitrage scanner and sweep: EventBridge triggers
 
-Status: written 11 October 2026, **not yet deployed**. The template has been parse-checked only (YAML), not validated by AWS or exercised, because the AWS CLI is not installed on the development machine or the owner's.
+Status: scanner rule deployed 11 October 2026 through the CloudFormation console (stack `bbx-arbitrage-scheduler`, eu-west-2) and working. **Nightly sweep rule added to the template 10 December 2026, not yet deployed**: it needs a stack update (see "Adding the sweep rule"). The new resources are parse-checked only, not validated by AWS.
 
 ## Why
 
@@ -13,9 +13,29 @@ Two changes:
 
 The GitHub cron stays as a backup for now. The workflow's concurrency group stops overlapping runs and the S3 dedup state stops repeat alerts, so the cost of both firing is a redundant scan. Remove the `schedule:` block once EventBridge has run reliably for a week or so.
 
+## Sweep rule (added 10 December 2026)
+
+GitHub's scheduler also failed the sweep: on 1 and 8 December, the nights a sweep was due, none of the nine evening triggers started inside the sweep window, and the publication-age alert fired the next day. The sweep now runs every night (see [SWEEP-WRITE-REDUCTION-2026-10-02.md](SWEEP-WRITE-REDUCTION-2026-10-02.md), "Schedule"), started by a second rule in the same stack:
+
+- `bbx-sweep-nightly` dispatches `daily_sweep.yml` at 21:30 UTC every night through its own API destination, `bbx-sweep-dispatch`, reusing the same connection and token. The invoke role now covers both destinations.
+- The dispatch passes `inputs.scheduled=true`, which sets `SWEEP_SCHEDULED=1`, so the run applies the sweep window, backup headroom and nightly cadence checks exactly like a GitHub cron trigger. A plain manual run from the Actions tab still skips them.
+- The GitHub `schedule:` block in `daily_sweep.yml` stays as a backup. A second trigger on the same night skips itself (the cadence check), and the concurrency group stops overlapping runs.
+
+### Adding the sweep rule
+
+1. In the AWS console, **Europe (London) eu-west-2 > CloudFormation**, select `bbx-arbitrage-scheduler`, choose **Update > Replace existing template > Upload a template file**, and upload `infra/arbitrage-scheduler.cfn.yml` from `main`.
+2. On the parameters page leave `GitHubToken` as *Use existing value* (the current token already has *Actions: Read and write* on this repository, which covers both workflows) and keep the other defaults. Tick the IAM acknowledgement and submit. Wait for `UPDATE_COMPLETE`. If it ends in `UPDATE_ROLLBACK_COMPLETE`, the scanner rule is left as it was; send me the first failed resource's reason from the *Events* tab.
+3. **Verify.** After 21:30 UTC, a `BBX Daily Sweep` run with event `workflow_dispatch` should appear within a minute or two. Its *Check sweep window* step must run (not show as skipped), which proves the `scheduled` input arrived:
+
+```bash
+gh run list --workflow "BBX Daily Sweep" --limit 5
+```
+
+   On a night a sweep has already run, the dispatched run skips itself in the sweep step and still checks publication age. Check three nights before trusting it.
+
 ## Resources
 
-[infra/arbitrage-scheduler.cfn.yml](../infra/arbitrage-scheduler.cfn.yml) is a CloudFormation template creating an EventBridge connection (holds the GitHub token), an API destination (`POST .../actions/workflows/arbitrage.yml/dispatches`, 1 request per second), an invoke role limited to that destination, and the hourly rule with two retries. It needs no other AWS resources and does not touch the S3 state bucket. Deploy it in `eu-west-2` (London), where the S3 state bucket lives, so everything sits in one region; the template does not depend on the bucket's region, so another region would also work.
+[infra/arbitrage-scheduler.cfn.yml](../infra/arbitrage-scheduler.cfn.yml) is a CloudFormation template creating an EventBridge connection (holds the GitHub token), two API destinations (`POST .../actions/workflows/arbitrage.yml/dispatches` and `.../daily_sweep.yml/dispatches`, 1 request per second each), an invoke role limited to those destinations, the hourly scanner rule and the nightly sweep rule, each with two retries. It needs no other AWS resources and does not touch the S3 state bucket. Deploy it in `eu-west-2` (London), where the S3 state bucket lives, so everything sits in one region; the template does not depend on the bucket's region, so another region would also work.
 
 ## Deploying
 
@@ -43,8 +63,8 @@ gh run list --workflow "BBX Arbitrage Scanner" --limit 5
 
 ## Operating
 
-- **Token expiry.** The token expires; renew it by updating the stack (*Update > Use existing template*) with a new `GitHubToken`. A lapsed token makes dispatches fail with 401 and the scanner silently stops (the workflow's own failure alert fires only when it runs). Put the expiry date in a calendar.
-- **Pause.** Update the stack in the console with `ScheduleState=DISABLED` (*Update > Use existing template*), or disable the rule under EventBridge > Rules.
+- **Token expiry.** The token expires; renew it by updating the stack (*Update > Use existing template*) with a new `GitHubToken`. A lapsed token makes dispatches fail with 401 and both the scanner and the nightly sweep stop being triggered (the workflows' own failure alerts fire only when they run; the GitHub cron backup may still start a sweep some nights). Put the expiry date in a calendar.
+- **Pause.** Update the stack in the console with `ScheduleState=DISABLED` (*Update > Use existing template*), which disables both rules, or disable one rule under EventBridge > Rules.
 - **Remove.** Delete the `bbx-arbitrage-scheduler` stack in the CloudFormation console (or `aws cloudformation delete-stack --region eu-west-2 --stack-name bbx-arbitrage-scheduler`).
 - **Cost.** EventBridge rules and API-destination invocations at about 16 a day are negligible. The connection stores the token in a managed Secrets Manager secret; check the current pricing on the account, but it is at most a few cents a month. The repository is public, so Actions minutes are free.
 

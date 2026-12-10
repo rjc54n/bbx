@@ -8,7 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from core.db import get_connection, is_postgres
 
-MAX_PUBLICATION_AGE = timedelta(hours=60)
+# Nightly sweeps: one missed night is tolerated, a second raises the alert.
+MAX_PUBLICATION_AGE = timedelta(hours=36)
 
 
 def publication_age_error(published_at, now):
@@ -19,7 +20,7 @@ def publication_age_error(published_at, now):
     if published_at.tzinfo is None:
         published_at = published_at.replace(tzinfo=timezone.utc)
     if now - published_at > MAX_PUBLICATION_AGE:
-        return f"Catalogue publication is over 60 hours old (last published {published_at.isoformat()})"
+        return f"Catalogue publication is over 36 hours old (last published {published_at.isoformat()})"
     return None
 
 
@@ -45,7 +46,7 @@ def main():
     if error:
         logging.error("%s. Inspect the latest sweep and recover publication or run a due sweep.", error)
         return 1
-    print("Latest catalogue publication is within 60 hours")
+    print("Latest catalogue publication is within 36 hours")
     return 0
 
 

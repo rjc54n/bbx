@@ -175,8 +175,9 @@ def _index_last_update_flagged(
     return flagged
 
 
-# Fifteen successful source commits cover the book in 30 days at the agreed
-# two-day cadence. Missed nights and failed source attempts do not skip a bucket.
+# Fifteen successful source commits cover the book: 15 days at the nightly
+# cadence (from 10 December 2026; 30 days at the earlier two-day cadence).
+# Missed nights and failed source attempts do not skip a bucket.
 ROTATION_BUCKETS = 15
 
 

@@ -46,8 +46,8 @@ def main():
     # week.
     delta_enabled = os.environ.get("WAVE_PRICING_DELTA_ENABLED", "").strip().lower() == "true"
 
-    # Scheduled triggers fire hourly; only one per two days may sweep. Manual
-    # (workflow_dispatch) runs bypass this. See core/sweep_window.py.
+    # Scheduled triggers (GitHub cron hourly, EventBridge nightly) may sweep
+    # once a night. Manual runs bypass this. See core/sweep_window.py.
     scheduled = os.environ.get("SWEEP_SCHEDULED") == "1"
 
     with get_connection() as conn:

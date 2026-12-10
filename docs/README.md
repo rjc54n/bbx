@@ -200,6 +200,8 @@ open or still fixed without checking.
   cached-view row rewrites per sweep, without rebuilding the 17 views on
   the cached views.
 - [ARBITRAGE-SCHEDULER-EVENTBRIDGE.md](ARBITRAGE-SCHEDULER-EVENTBRIDGE.md)
-  — 11 October 2026, not yet deployed: hourly EventBridge trigger for the
-  arbitrage scanner (GitHub's cron fires ~3 of 16 runs a day, hours late),
-  plus the 23:00-08:00 UK quiet-hours guard that is already live.
+  — 11 October 2026, deployed the same day: hourly EventBridge trigger for
+  the arbitrage scanner (GitHub's cron fires ~3 of 16 runs a day, hours
+  late), plus the 23:00-08:00 UK quiet-hours guard. Extended 10 December
+  2026 with a nightly 21:30 UTC trigger for the sweep, which now runs every
+  night; the stack update is pending.

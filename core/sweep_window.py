@@ -9,9 +9,9 @@ the afternoon and evening and each trigger decides for itself whether to run
   of BBX's shopping hours and the database work clear of the ~03:00 UTC
   backup. Europe/London, so the window follows the clocks.
 - Only when the full 90-minute job fits before 02:00 UTC.
-- Not if a sweep published in the last 40 hours (the
-  two-day cadence, and a second trigger in the same night), nor if any sweep
-  started in the last 12 hours (a failed run waits for the next night).
+- Not if a sweep published in the last 20 hours (the nightly cadence, and
+  a second trigger in the same night), nor if any sweep started in the last
+  12 hours (a failed run waits for the next night).
 
 Stdlib only: the workflow calls this before installing sweep dependencies.
 A skipped trigger still checks publication age through a small database read.
@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 LONDON = ZoneInfo("Europe/London")
 WINDOW_START_HOUR = 21  # 21:00 UK time
 WINDOW_END_HOUR = 1     # until 01:00 UK time
-COMPLETED_GAP = timedelta(hours=40)
+COMPLETED_GAP = timedelta(hours=20)
 ANY_RUN_GAP = timedelta(hours=12)
 MAX_SWEEP_DURATION = timedelta(minutes=90)
 
@@ -55,7 +55,7 @@ def recent_run_reason(runs, now_utc: datetime) -> str | None:
     for status, started_at, published_at in runs:
         age = now_utc - started_at
         if published_at is not None and age < COMPLETED_GAP:
-            return f"a published {status} sweep started {age} ago (two-day cadence)"
+            return f"a published {status} sweep started {age} ago (nightly cadence)"
         if age < ANY_RUN_GAP:
             return f"a {status} sweep started {age} ago (one attempt per night)"
     return None

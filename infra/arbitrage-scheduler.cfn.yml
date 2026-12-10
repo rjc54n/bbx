@@ -1,6 +1,7 @@
 # infra/arbitrage-scheduler.cfn.yml
 # --------------------------------------------------------------
-# EventBridge trigger for the BBX arbitrage scanner.
+# EventBridge triggers for the BBX arbitrage scanner and the nightly sweep.
+# (File and stack name kept from when it held the scanner rule only.)
 #
 # GitHub's own cron is best-effort and fires only ~3 of the 16 hourly triggers
 # a day, hours late. This rule calls GitHub's workflow_dispatch API at :17
@@ -10,10 +11,15 @@
 # quiet hours each day (22:17 UTC in summer, 07:17 UTC in winter) exits in
 # seconds without scanning.
 #
+# A second rule dispatches daily_sweep.yml at 21:30 UTC every night, also with
+# inputs.scheduled=true so the workflow's own sweep window (21:00-01:00 UK,
+# backup headroom) and nightly cadence guard apply. 21:30 UTC is inside the
+# window in both GMT and BST.
+#
 # Setup and verification: docs/ARBITRAGE-SCHEDULER-EVENTBRIDGE.md
 # --------------------------------------------------------------
 AWSTemplateFormatVersion: "2010-09-09"
-Description: Hourly workflow_dispatch trigger for the BBX arbitrage scanner
+Description: workflow_dispatch triggers for the BBX arbitrage scanner (hourly) and sweep (nightly)
 
 Parameters:
   GitHubToken:
@@ -26,6 +32,9 @@ Parameters:
   WorkflowFile:
     Type: String
     Default: arbitrage.yml
+  SweepWorkflowFile:
+    Type: String
+    Default: daily_sweep.yml
   GitRef:
     Type: String
     Default: main
@@ -39,7 +48,7 @@ Resources:
     Type: AWS::Events::Connection
     Properties:
       Name: bbx-github-actions
-      Description: Token used to dispatch the BBX arbitrage workflow
+      Description: Token used to dispatch the BBX arbitrage and sweep workflows
       AuthorizationType: API_KEY
       AuthParameters:
         ApiKeyAuthParameters:
@@ -53,6 +62,15 @@ Resources:
       ConnectionArn: !GetAtt GitHubConnection.Arn
       HttpMethod: POST
       InvocationEndpoint: !Sub "https://api.github.com/repos/${GitHubRepository}/actions/workflows/${WorkflowFile}/dispatches"
+      InvocationRateLimitPerSecond: 1
+
+  SweepDispatchDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: bbx-sweep-dispatch
+      ConnectionArn: !GetAtt GitHubConnection.Arn
+      HttpMethod: POST
+      InvocationEndpoint: !Sub "https://api.github.com/repos/${GitHubRepository}/actions/workflows/${SweepWorkflowFile}/dispatches"
       InvocationRateLimitPerSecond: 1
 
   InvokeRole:
@@ -71,7 +89,9 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: events:InvokeApiDestination
-                Resource: !GetAtt DispatchDestination.Arn
+                Resource:
+                  - !GetAtt DispatchDestination.Arn
+                  - !GetAtt SweepDispatchDestination.Arn
 
   HourlyRule:
     Type: AWS::Events::Rule
@@ -94,6 +114,29 @@ Resources:
             MaximumRetryAttempts: 2
             MaximumEventAgeInSeconds: 1800
 
+  NightlySweepRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: bbx-sweep-nightly
+      Description: Dispatch the BBX full-book sweep at 21:30 UTC every night
+      ScheduleExpression: "cron(30 21 * * ? *)"
+      State: !Ref ScheduleState
+      Targets:
+        - Id: dispatch-sweep-workflow
+          Arn: !GetAtt SweepDispatchDestination.Arn
+          RoleArn: !GetAtt InvokeRole.Arn
+          Input: !Sub '{"ref":"${GitRef}","inputs":{"scheduled":"true"}}'
+          HttpParameters:
+            HeaderParameters:
+              Accept: application/vnd.github+json
+              X-GitHub-Api-Version: "2022-11-28"
+              User-Agent: bbx-eventbridge
+          RetryPolicy:
+            MaximumRetryAttempts: 2
+            MaximumEventAgeInSeconds: 1800
+
 Outputs:
   RuleName:
     Value: !Ref HourlyRule
+  SweepRuleName:
+    Value: !Ref NightlySweepRule

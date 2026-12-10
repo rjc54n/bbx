@@ -8,7 +8,9 @@ non-zero miss count (an intended reset). A second identical pass rewrote
 nothing beyond one deliberate price change and one returning wine. Owner
 decisions: stay on the free plan, keep the full biddable universe, drop "Last
 seen", a binary listed flag is enough, Explore sorts by market price lowest
-first, sweep every two days, overnight UK time only.
+first, sweep every two days, overnight UK time only. **Amended 10 December
+2026:** the sweep now runs every night, started by EventBridge (see
+"Schedule").
 
 Follows on from [STORAGE-RETENTION-PLAN-2026-10-01.md](STORAGE-RETENTION-PLAN-2026-10-01.md).
 
@@ -203,8 +205,33 @@ single fixed time can't meet both constraints.
   not run at a bad time. The repo is public, so the extra short jobs cost
   nothing.
 
+**Amendment, 10 December 2026: nightly, started by EventBridge.** GitHub
+dropped every evening trigger on the nights the sweep was due on 1 and 8
+December, so the 60-hour publication alert fired on 2 and 9 December (runs
+46895359176 and 48287088112) and a manual sweep had to be run each time. The
+owner chose to sweep every night and to start it from EventBridge:
+
+- An EventBridge rule dispatches `daily_sweep.yml` at 21:30 UTC every night
+  with `inputs.scheduled=true`, which applies the same window and cadence
+  checks as a GitHub cron trigger (`SWEEP_SCHEDULED`). 21:30 UTC is inside
+  the window in GMT and BST, and the 90-minute budget ends by 23:00 UTC. The
+  rule lives in the existing scheduler stack
+  ([ARBITRAGE-SCHEDULER-EVENTBRIDGE.md](ARBITRAGE-SCHEDULER-EVENTBRIDGE.md)).
+  The GitHub cron stays as a backup.
+- The cadence check skips a trigger if a published sweep started in the last
+  **20 hours** (was 40). The 12-hour "one attempt per night" rule is
+  unchanged.
+- The publication-age alert fires at **36 hours** (was 60), so one missed
+  night is tolerated and a second is reported.
+- `ROTATION_BUCKETS` stays at 15, so each sweep REST-prices the same share of
+  the unlisted book as before, and a full rotation now takes 15 days instead
+  of 30. Each sweep's work is unchanged; the database takes that write load
+  every night instead of every other night, a trade-off the owner accepted
+  when choosing nightly sweeps.
+
 ## Decisions taken
 
-1. **Sweep frequency:** every two days.
+1. **Sweep frequency:** every two days. Changed to **every night** on 10
+   December 2026 (see the amendment under "Schedule").
 2. **Paused until this shipped:** yes, from 2 October until the guarded
    schedule was in place.

@@ -32,13 +32,18 @@ def test_window_follows_uk_time(now, expected):
 NOW = utc(2026, 10, 4, 21, 30)
 
 
-def test_runs_when_last_sweep_was_two_days_ago():
-    assert recent_run_reason([("completed", NOW - timedelta(hours=47), NOW - timedelta(hours=46))], NOW) is None
+def test_runs_when_last_sweep_was_last_night():
+    assert recent_run_reason([("completed", NOW - timedelta(hours=24), NOW - timedelta(hours=23))], NOW) is None
+
+
+def test_runs_after_a_late_start_last_night():
+    # Last night's sweep started at 00:25 UTC; tonight's 21:30 trigger may run.
+    assert recent_run_reason([("completed", NOW - timedelta(hours=21, minutes=5), NOW - timedelta(hours=21))], NOW) is None
 
 
 @pytest.mark.parametrize("status", ["completed", "partial"])
-def test_skips_within_two_day_cadence(status):
-    assert recent_run_reason([(status, NOW - timedelta(hours=30), NOW - timedelta(hours=29))], NOW)
+def test_skips_within_nightly_cadence(status):
+    assert recent_run_reason([(status, NOW - timedelta(hours=19), NOW - timedelta(hours=18))], NOW)
 
 
 def test_skips_second_trigger_on_the_same_night():

@@ -131,9 +131,9 @@ def test_rotation_visits_all_buckets_with_alternate_days_and_missed_nights(conn)
     assert buckets == list(range(15)) * 2
 
 
-def test_publication_failure_does_not_take_two_day_cadence(conn):
+def test_publication_failure_does_not_take_nightly_cadence(conn):
     now = datetime(2026, 10, 3, 21, tzinfo=timezone.utc)
-    started = now - timedelta(hours=24)
+    started = now - timedelta(hours=16)
     assert recent_run_reason([("failed", started, None)], now) is None
     assert recent_run_reason([("partial", started, None)], now) is None
     assert recent_run_reason([("partial", started, started + timedelta(minutes=20))], now)
@@ -174,9 +174,9 @@ def test_retention_time_budget_reports_unknown_backlog_without_more_work(conn):
 
 def test_skipped_window_does_not_make_stale_publication_healthy():
     now = datetime(2026, 10, 3, 12, tzinfo=timezone.utc)
-    assert publication_age_error(now - timedelta(hours=61), now)
+    assert publication_age_error(now - timedelta(hours=37), now)
     assert publication_age_error(None, now)
-    assert publication_age_error(now - timedelta(hours=60), now) is None
+    assert publication_age_error(now - timedelta(hours=36), now) is None
 
 
 def test_log_backfill_satisfies_publication_age_and_preserves_start_based_spacing(conn):
@@ -189,10 +189,10 @@ def test_log_backfill_satisfies_publication_age_and_preserves_start_based_spacin
         (run_id, started.isoformat()),
     )
     conn.commit()
-    tonight = started + timedelta(hours=24)
+    later_tonight = started + timedelta(hours=2)
     runs = load_recent_runs(conn, scope="biddable_full_book")
-    assert publication_age_error(runs[0][2], tonight)
-    assert recent_run_reason(runs, tonight) is None
+    assert publication_age_error(runs[0][2], later_tonight)
+    assert recent_run_reason(runs, later_tonight)  # one attempt per night
 
     # Verified legacy publication gains evidence, without moving its start time.
     conn.execute(
@@ -204,20 +204,20 @@ def test_log_backfill_satisfies_publication_age_and_preserves_start_based_spacin
     conn.commit()
     runs = load_recent_runs(conn, scope="biddable_full_book")
     assert runs[0][1] == started
-    assert publication_age_error(runs[0][2], tonight) is None
-    assert "two-day cadence" in recent_run_reason(runs, tonight)
+    assert publication_age_error(runs[0][2], later_tonight) is None
+    assert "nightly cadence" in recent_run_reason(runs, started + timedelta(hours=13))
 
-    due = started + timedelta(hours=40)
+    due = started + timedelta(hours=20)
     assert recent_run_reason(runs, due - timedelta(microseconds=1))
     assert recent_run_reason(runs, due) is None
     assert publication_age_error(runs[0][2], due) is None
     assert not in_sweep_window(due)
-    next_window = datetime(2026, 10, 5, 21, tzinfo=timezone.utc)
+    next_window = datetime(2026, 10, 4, 21, tzinfo=timezone.utc)
     assert in_sweep_window(next_window)
     assert recent_run_reason(runs, next_window) is None
     assert publication_age_error(runs[0][2], next_window) is None
 
-    age_limit = published + timedelta(hours=60)
+    age_limit = published + timedelta(hours=36)
     assert publication_age_error(runs[0][2], age_limit) is None
     assert publication_age_error(runs[0][2], age_limit + timedelta(microseconds=1))
 
