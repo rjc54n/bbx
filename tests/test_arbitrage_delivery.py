@@ -34,6 +34,28 @@ def test_format_slack_message_omits_wine_searcher_link_when_absent():
     assert "wine-searcher.com" not in msg
 
 
+def test_single_candidate_leads_with_the_wine():
+    msg = bot.format_slack_message([_candidate("S1")])
+    first = msg.splitlines()[0]
+    assert first.startswith("Test Wine (2010")
+    assert "mkt (23.0%)" in first
+    assert "last n/a | next n/a" in first
+    assert "None" not in msg
+
+
+def test_multiple_candidates_header_shows_best_actuals_sorted():
+    a = _candidate("S1")
+    b = {**_candidate("S2"), "name": "Better Wine", "pct_market": 31.5,
+         "pct_last": 18.2}
+    c = {**_candidate("S3"), "pct_next": 22.0}
+    lines = bot.format_slack_message([a, b, c]).splitlines()
+    assert lines[0] == (
+        "BBX arbitrage: 3 candidates, best mkt 31.5% / last 18.2% / next 22.0%"
+    )
+    assert lines[1].startswith("1. Better Wine")
+    assert ">=" not in lines[0]
+
+
 @pytest.fixture
 def wire_bot(monkeypatch):
     """Patch the bot's collaborators; return dicts capturing sends and saves."""

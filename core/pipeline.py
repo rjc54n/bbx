@@ -86,6 +86,12 @@ class ScanConfig:
 
     # Ask-price sanity floor (rejects £0/£1 placeholder listings)
     min_case_price: float = 1.0
+    # Ask-price ceiling, per case (None = no cap)
+    max_case_price: Optional[float] = None
+
+    # Keep only listings whose bottles are this size, in ml (e.g. 750 drops
+    # halves, magnums and larger; any case size). None = every format.
+    bottle_volume_ml: Optional[int] = None
 
 
 @dataclass
@@ -306,6 +312,8 @@ def threshold_failures(disc: Dict[str, Any], config: ScanConfig) -> List[str]:
     reasons: List[str] = []
     if disc["ask"] <= config.min_case_price:
         reasons.append(f"ask £{disc['ask']} <= floor £{config.min_case_price}")
+    if config.max_case_price is not None and disc["ask"] > config.max_case_price:
+        reasons.append(f"ask £{disc['ask']} > cap £{config.max_case_price}")
     if disc["pct_market"] < config.min_pct_market:
         reasons.append(f"mkt {disc['pct_market']}% < {config.min_pct_market}%")
     if disc["pct_last"] is not None and disc["pct_last"] < config.min_pct_last:
@@ -571,8 +579,16 @@ def run_scan(
         bottle_format=config.bottle_format,
     )
     listings = fetch_result.hits
-    outcome.listings_count = len(listings)
     logging.info(f"Fetched {len(listings)} listings from Algolia.")
+    if config.bottle_volume_ml is not None:
+        # Filter before pricing so excluded formats cost no REST/GraphQL calls.
+        # The format code ends in the bottle size in ml ("06-00750").
+        suffix = f"-{config.bottle_volume_ml:05d}"
+        listings = [
+            v for v in listings if (hit_format_code(v) or "").endswith(suffix)
+        ]
+        logging.info(f"{len(listings)} listings are {config.bottle_volume_ml}ml bottles.")
+    outcome.listings_count = len(listings)
 
     prelim = [(v, str(v["parent_sku"])) for v in listings if v.get("parent_sku")]
     if not prelim:

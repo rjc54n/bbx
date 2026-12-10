@@ -186,6 +186,13 @@ def test_thresholds_ask_floor():
     assert any("floor" in f for f in failures)
 
 
+def test_thresholds_ask_cap():
+    cfg = ScanConfig(max_case_price=999.0)
+    assert threshold_failures(_disc(ask=999.0), cfg) == []
+    failures = threshold_failures(_disc(ask=1000.0), cfg)
+    assert any("cap" in f for f in failures)
+
+
 # ----------------------------------------------------------------
 # extract_variant_prices
 # ----------------------------------------------------------------
@@ -617,3 +624,32 @@ def test_run_scan_prices_discovered_format_not_entries0(monkeypatch):
     assert c["pct_market"] == 28.6           # real same-format discount
     assert c["ob_status"] == OB_SOLE         # magnum excluded -> no false "next"
     assert c["pct_next"] is None
+
+
+def test_run_scan_bottle_volume_filter_drops_other_formats(monkeypatch):
+    """With bottle_volume_ml=750, magnums and halves are dropped before any
+    pricing call; 75cl cases of any size are kept."""
+    def hit(sku, case_size, volume):
+        return {"parent_sku": sku, "case_size": case_size, "bottle_volume": volume}
+
+    class _FetchResult:
+        hits = [
+            hit("A", 6, "75 cl"), hit("B", 12, "75 cl"),
+            hit("C", 1, "150 cl"), hit("D", 12, "37.5 cl"),
+            {"parent_sku": "E"},   # no format -> dropped
+        ]
+
+    queried = []
+
+    def fake_rest(skus, **k):
+        queried.extend(skus)
+        return {}, []
+
+    monkeypatch.setattr(pipeline, "fetch_listings", lambda *a, **k: _FetchResult())
+    monkeypatch.setattr(pipeline, "fetch_rest_pricing_full", fake_rest)
+
+    outcome = pipeline.run_scan(
+        "app", "key", ScanConfig(bottle_volume_ml=750), payload_path=None
+    )
+    assert sorted(queried) == ["A", "B"]
+    assert outcome.listings_count == 2

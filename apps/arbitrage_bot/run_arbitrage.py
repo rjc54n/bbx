@@ -47,6 +47,8 @@ CONFIG = ScanConfig(
     min_pct_last=15.0,
     min_pct_next=15.0,
     min_case_price=1.0,
+    max_case_price=999.0,      # per case
+    bottle_volume_ml=750,      # 75cl bottles only, any case size
 )
 
 # No alerts between 23:00 and 08:00 UK time. GitHub starts scheduled runs hours
@@ -108,6 +110,25 @@ def get_algolia_credentials():
 # Slack message builder
 # --------------------------------------------------------------
 
+def _pct(value):
+    """A discount for display; n/a when it can't be computed (no last trade,
+    or no competing offer for next)."""
+    return "n/a" if value is None else f"{value}%"
+
+
+def _summary_line(candidates):
+    """First line for a multi-candidate alert: the best actual figure for each
+    metric (each maximum taken on its own, so they may be different wines)."""
+    def best(key):
+        values = [c[key] for c in candidates if c.get(key) is not None]
+        return _pct(max(values)) if values else "n/a"
+
+    return (
+        f"BBX arbitrage: {len(candidates)} candidates, best mkt {best('pct_market')}"
+        f" / last {best('pct_last')} / next {best('pct_next')}"
+    )
+
+
 def format_slack_message(candidates, suppressed=None):
     """
     Build a compact Slack message summarising candidates.
@@ -131,19 +152,16 @@ def format_slack_message(candidates, suppressed=None):
             )
         return base
 
-    header = (
-        f"BBX arbitrage scan - {len(candidates)} candidates "
-        f"(mkt>={CONFIG.min_pct_market}%, last>={CONFIG.min_pct_last}%, "
-        f"next>={CONFIG.min_pct_next}%)"
-    )
-
-    lines = [header]
+    # Best first, so the top line (the notification preview) is the strongest.
+    candidates = sorted(candidates, key=lambda c: c["pct_market"], reverse=True)
+    lines = [_summary_line(candidates)] if len(candidates) > 1 else []
     for i, c in enumerate(candidates[:MAX_WINES_PER_ALERT], start=1):
         case_fmt = c.get("case_format", "N/A")
+        prefix = f"{i}. " if len(candidates) > 1 else ""
         line = (
-            f"{i}. {c['name']} ({c['vintage']}, {c['region']}, {case_fmt}) - "
+            f"{prefix}{c['name']} ({c['vintage']}, {c['region']}, {case_fmt}) - "
             f"£{c['ask']} ask | £{c['mkt']} mkt ({c['pct_market']}%) | "
-            f"last {c['pct_last']}% | next {c['pct_next']}% - {c['url']}"
+            f"last {_pct(c['pct_last'])} | next {_pct(c['pct_next'])} - {c['url']}"
         )
         wine_searcher_url = c.get("wine_searcher_url")
         if wine_searcher_url:
