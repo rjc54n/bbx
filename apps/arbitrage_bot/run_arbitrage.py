@@ -116,6 +116,12 @@ def _pct(value):
     return "n/a" if value is None else f"{value}%"
 
 
+def _gbp(value):
+    """£342 for whole pounds, £342.50 otherwise."""
+    value = float(value)
+    return f"£{value:,.0f}" if value.is_integer() else f"£{value:,.2f}"
+
+
 def _summary_line(candidates):
     """First line for a multi-candidate alert: the best actual figure for each
     metric (each maximum taken on its own, so they may be different wines)."""
@@ -156,11 +162,16 @@ def format_slack_message(candidates, suppressed=None):
     candidates = sorted(candidates, key=lambda c: c["pct_market"], reverse=True)
     lines = [_summary_line(candidates)] if len(candidates) > 1 else []
     for i, c in enumerate(candidates[:MAX_WINES_PER_ALERT], start=1):
-        case_fmt = c.get("case_format", "N/A")
+        # The BBX name usually already carries vintage and region; repeat them
+        # only when it doesn't, so the price figures reach the preview sooner.
+        details = [
+            str(v) for v in (c.get("vintage"), c.get("region"))
+            if v and str(v) not in (c.get("name") or "")
+        ] + [c.get("case_format", "N/A")]
         prefix = f"{i}. " if len(candidates) > 1 else ""
         line = (
-            f"{prefix}{c['name']} ({c['vintage']}, {c['region']}, {case_fmt}) - "
-            f"£{c['ask']} ask | £{c['mkt']} mkt ({c['pct_market']}%) | "
+            f"{prefix}{c['name']} ({', '.join(details)}) - "
+            f"{_gbp(c['ask'])} ask | {_gbp(c['mkt'])} mkt ({c['pct_market']}%) | "
             f"last {_pct(c['pct_last'])} | next {_pct(c['pct_next'])} - {c['url']}"
         )
         wine_searcher_url = c.get("wine_searcher_url")

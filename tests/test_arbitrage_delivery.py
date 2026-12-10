@@ -56,6 +56,20 @@ def test_multiple_candidates_header_shows_best_actuals_sorted():
     assert ">=" not in lines[0]
 
 
+def test_line_skips_vintage_and_region_already_in_name_and_tidies_prices():
+    c = {**_candidate("S1"), "name": "2023 Beaune, Clos de la Mousse, Burgundy",
+         "vintage": 2023, "region": "Burgundy", "ask": 342.0, "mkt": 468.5}
+    line = bot.format_slack_message([c]).splitlines()[0]
+    assert line.startswith("2023 Beaune, Clos de la Mousse, Burgundy (6x75cl) - ")
+    assert "£342 ask | £468.50 mkt" in line
+
+
+def test_line_keeps_region_missing_from_name():
+    c = {**_candidate("S1"), "name": "2018 Galatrona", "vintage": 2018,
+         "region": "Tuscany"}
+    assert "2018 Galatrona (Tuscany, 6x75cl)" in bot.format_slack_message([c])
+
+
 @pytest.fixture
 def wire_bot(monkeypatch):
     """Patch the bot's collaborators; return dicts capturing sends and saves."""
