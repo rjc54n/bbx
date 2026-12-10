@@ -1,5 +1,5 @@
 .DS_Store
-# Local Streamlit secret file
+# Local Algolia credentials (used by scripts/capture_phase1a_fixtures.py)
 .streamlit/secrets.toml
 
 # IDE

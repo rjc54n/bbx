@@ -1,7 +1,6 @@
 # core/pipeline.py
 # --------------------------------------------------------------
-# The shared BBX bargain-scan funnel, used by both the Streamlit
-# app and the arbitrage bot:
+# The shared BBX bargain-scan funnel, used by the arbitrage bot:
 #
 #   Phase 1: Algolia discovery        (cheap, wide net)
 #   Phase 2: REST pricing, batched    (ask / market / last transaction)

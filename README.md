@@ -3,13 +3,13 @@
 Tools for finding below-market fine wine on the BBX (Berry Bros. & Rudd)
 trading exchange and managing private cellar evidence:
 
-1. **Streamlit Web App** — interactive dashboard for exploring listings, applying discount thresholds, and viewing opportunities.
-2. **Automated Arbitrage Scanner (GitHub Actions)** — headless batch process that runs hourly, evaluates BBX listings, and sends a Slack notification with opportunities. Uses S3 to persist notification state so the same alert is not sent repeatedly.
-3. **Next.js and Supabase application** — the current catalogue reader plus
+1. **Automated Arbitrage Scanner (GitHub Actions)** — headless batch process that runs hourly, evaluates BBX listings, and sends a Slack notification with opportunities. Uses S3 to persist notification state so the same alert is not sent repeatedly.
+2. **Next.js and Supabase application** — the current catalogue reader plus
    owner-only BBR cellar, CellarTracker and historic release-price datasets.
 
-The Streamlit application and hourly scanner are thin wrappers over the shared
-`core/pipeline.py` scan pipeline. The Next.js application is a separate reader
+The hourly scanner is a thin wrapper over the shared `core/pipeline.py` scan
+pipeline. (A Streamlit front-end over the same pipeline was retired on
+10 December 2026; its interactive role is covered by the Next.js app.) The Next.js application is a separate reader
 and private-data workflow over Supabase.
 
 ---
@@ -41,7 +41,6 @@ Politeness is built in: a jittered sleep after every request, exponential backof
 ```text
 bbx/
   apps/
-    streamlit_app/streamlit_app.py   # UI wrapper
     arbitrage_bot/run_arbitrage.py   # CLI/CI wrapper + Slack + dedup
     daily_sweep/run_sweep.py         # full biddable-universe snapshot
     web/                             # Next.js catalogue and private cellar app
@@ -75,7 +74,7 @@ bbx/
 - `ALGOLIA_APP_ID`
 - `ALGOLIA_API_KEY`
 
-Streamlit reads these from `.streamlit/secrets.toml`; the bot reads environment variables.
+The bot reads environment variables; local scripts read `.streamlit/secrets.toml`.
 The Next.js application also reads them from its server environment for the
 owner-only release-price and CellarTracker matching pages. Do not prefix either
 variable with `NEXT_PUBLIC_`.
@@ -93,14 +92,6 @@ When the S3 variables are unset, state falls back to a local file at `data/arbit
 ---
 
 ## Running
-
-### Streamlit web app
-
-```bash
-streamlit run apps/streamlit_app/streamlit_app.py
-```
-
-Requires `.streamlit/secrets.toml`.
 
 ### Next.js application
 
