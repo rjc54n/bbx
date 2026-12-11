@@ -36,7 +36,11 @@ from core.notification_state import (
 
 # Lookback window for Algolia "new_to_bbx" facet.
 # Maps to "1 Day", "2 Days", "3 Days", "7 Days".
-LOOKBACK_DAYS = 1
+# "1 Day" is a calendar-day bucket, not a rolling 24 hours: it empties
+# overnight (435 listings at 22:17 on 9 Dec 2026, 18 at 08:17 next morning),
+# so anything listed after the last evening run was never scanned. "2 Days"
+# keeps yesterday's listings in view; dedup state stops repeat alerts.
+LOOKBACK_DAYS = 2
 
 CONFIG = ScanConfig(
     days_label=f"{LOOKBACK_DAYS} Day" if LOOKBACK_DAYS == 1 else f"{LOOKBACK_DAYS} Days",
@@ -55,7 +59,7 @@ CONFIG = ScanConfig(
 # late, so a trigger meant for the evening can fire overnight. Applies to
 # scheduled triggers only (ARBITRAGE_SCHEDULED=1); manual runs always go ahead.
 # Overnight listings are picked up by the first run after 08:00 (the Algolia
-# lookback is a day and nothing is marked notified while skipped).
+# lookback spans yesterday as well, and nothing is marked notified while skipped).
 QUIET_START_HOUR = 23
 QUIET_END_HOUR = 8
 LONDON = ZoneInfo("Europe/London")
