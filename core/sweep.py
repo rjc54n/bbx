@@ -64,8 +64,14 @@ def apply_observation_retention(conn, run_id: str, now: str) -> dict:
     correct, so a failure only alerts. The workflow's own Slack alert fires
     only when the job fails, so this sends its own message.
     """
+    # Midnight UTC, so each night's batch (all stamped ~21:45) is deleted on the
+    # sweep 30 days later whatever minute it finishes. A time-of-day cutoff left
+    # empty nights, and an empty scan of the table can exceed the 5s statement
+    # timeout. Events are kept for 30-31 days.
     cutoff = (
-        datetime.fromisoformat(now) - timedelta(days=OBSERVATION_RETENTION_DAYS)
+        datetime.fromisoformat(now).astimezone(timezone.utc)
+        .replace(hour=0, minute=0, second=0, microsecond=0)
+        - timedelta(days=OBSERVATION_RETENTION_DAYS)
     ).isoformat()
     try:
         result = prune_observation_events(conn, cutoff)

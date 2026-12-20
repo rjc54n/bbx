@@ -1551,6 +1551,27 @@ def test_observation_retention_deletes_only_events_older_than_window(conn, monke
     assert sent == []
 
 
+def test_observation_retention_cutoff_is_midnight_utc(conn, monkeypatch):
+    monkeypatch.setattr(sweep, "send_slack_message", lambda text: True)
+    cutoffs = []
+    monkeypatch.setattr(
+        sweep, "prune_observation_events",
+        lambda conn, cutoff: cutoffs.append(cutoff) or {"budget_exhausted": False},
+    )
+
+    sweep.apply_observation_retention(
+        conn, "run", datetime(2026, 12, 20, 21, 43, 54, tzinfo=timezone.utc).isoformat()
+    )
+    sweep.apply_observation_retention(
+        conn, "run", datetime(2026, 12, 21, 21, 51, 2, tzinfo=timezone.utc).isoformat()
+    )
+
+    assert cutoffs == [
+        "2026-11-20T00:00:00+00:00",
+        "2026-11-21T00:00:00+00:00",
+    ]
+
+
 def test_retention_failure_leaves_sweep_completed_and_alerts_once(conn, monkeypatch):
     sent = []
     monkeypatch.setattr(sweep, "send_slack_message", lambda text: sent.append(text) or True)
