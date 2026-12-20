@@ -42,3 +42,31 @@ def test_manual_run_ignores_quiet_hours(monkeypatch):
     monkeypatch.setattr(bot, "get_algolia_credentials", lambda: (_ for _ in ()).throw(RuntimeError("started")))
     with pytest.raises(RuntimeError, match="started"):
         bot.main()
+
+
+@pytest.mark.parametrize("now, blackout", [
+    (utc(2026, 12, 17, 9, 59), False),
+    (utc(2026, 12, 17, 10, 0), True),
+    (utc(2026, 12, 17, 10, 59), True),
+    (utc(2026, 12, 17, 11, 0), False),
+    (utc(2026, 7, 1, 10, 17), True),   # UTC, not UK time: same in summer
+    (utc(2026, 7, 1, 9, 17), False),
+])
+def test_in_blackout_is_10_to_11_utc(now, blackout):
+    assert bot.in_blackout(now) is blackout
+
+
+def test_scheduled_run_in_blackout_skips_before_any_work(monkeypatch):
+    monkeypatch.setenv("ARBITRAGE_SCHEDULED", "1")
+    monkeypatch.setattr(bot, "in_quiet_hours", lambda now: False)
+    monkeypatch.setattr(bot, "in_blackout", lambda now: True)
+    monkeypatch.setattr(bot, "get_algolia_credentials", lambda: pytest.fail("scan started"))
+    bot.main()
+
+
+def test_manual_run_ignores_blackout(monkeypatch):
+    monkeypatch.delenv("ARBITRAGE_SCHEDULED", raising=False)
+    monkeypatch.setattr(bot, "in_blackout", lambda now: True)
+    monkeypatch.setattr(bot, "get_algolia_credentials", lambda: (_ for _ in ()).throw(RuntimeError("started")))
+    with pytest.raises(RuntimeError, match="started"):
+        bot.main()

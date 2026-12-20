@@ -70,6 +70,18 @@ def in_quiet_hours(now_utc: datetime) -> bool:
     return hour >= QUIET_START_HOUR or hour < QUIET_END_HOUR
 
 
+# bbr.com's pricing endpoint times out around 10:17-10:30 UTC (failed scans on
+# 15, 16, 17 and 20 Dec 2026, all fine in the minutes either side), so scheduled
+# triggers in 10:00-10:59 UTC are skipped. UTC, not UK time: the cause is
+# unknown, so it is not assumed to follow daylight saving. Scheduled triggers
+# only; the 11:17 run covers the same listings.
+BLACKOUT_UTC_HOUR = 10
+
+
+def in_blackout(now_utc: datetime) -> bool:
+    return now_utc.astimezone(timezone.utc).hour == BLACKOUT_UTC_HOUR
+
+
 # Slack formatting limits
 MAX_WINES_PER_ALERT = 20
 
@@ -200,9 +212,14 @@ def format_slack_message(candidates, suppressed=None):
 
 def main():
     logging.basicConfig(level=logging.INFO)
-    if os.environ.get("ARBITRAGE_SCHEDULED") == "1" and in_quiet_hours(datetime.now(timezone.utc)):
-        logging.info("Quiet hours (23:00-08:00 UK time); skipping this scheduled trigger.")
-        return
+    if os.environ.get("ARBITRAGE_SCHEDULED") == "1":
+        now = datetime.now(timezone.utc)
+        if in_quiet_hours(now):
+            logging.info("Quiet hours (23:00-08:00 UK time); skipping this scheduled trigger.")
+            return
+        if in_blackout(now):
+            logging.info("BBR pricing blackout (10:00-10:59 UTC); skipping this scheduled trigger.")
+            return
     logging.info("Starting BBX arbitrage scan...")
 
     app_id, api_key = get_algolia_credentials()

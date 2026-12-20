@@ -9,6 +9,7 @@ The `BBX Arbitrage Scanner` workflow is scheduled hourly (08:17-23:17 UTC), but 
 Two changes:
 
 - **Quiet hours (live).** Scheduled runs that start between 23:00 and 08:00 UK time exit before scanning (`in_quiet_hours` in `apps/arbitrage_bot/run_arbitrage.py`, `2b37fcd`). Manual runs ignore this. Nothing is marked notified while skipped, and the one-day Algolia lookback means the first run after 08:00 picks up overnight listings.
+- **10:00-10:59 UTC blackout (live).** Scheduled runs in that hour exit before scanning (`in_blackout`). bbr.com's pricing endpoint timed out around 10:17-10:30 UTC on 15, 16, 17 and 20 Dec 2026, failing the coverage check each time. Manual runs ignore it; the 11:17 run covers the same listings. Remove it if the timeouts stop.
 - **Reliable cadence (this file).** An EventBridge rule calls the workflow's `workflow_dispatch` endpoint at :17 every hour from 07:00 to 22:00 UTC. The dispatch passes `inputs.scheduled=true`, which sets `ARBITRAGE_SCHEDULED=1` so the quiet-hours guard applies. The rule is in UTC, so daylight saving needs no handling in AWS; the one trigger a day that lands in quiet hours (22:17 UTC in summer, 07:17 UTC in winter) exits in seconds.
 
 The GitHub cron stays as a backup for now. The workflow's concurrency group stops overlapping runs and the S3 dedup state stops repeat alerts, so the cost of both firing is a redundant scan. Remove the `schedule:` block once EventBridge has run reliably for a week or so.
